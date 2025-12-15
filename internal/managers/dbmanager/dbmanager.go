@@ -19,7 +19,10 @@ func NewDbmanager(cfg *configmanager.GlobalConfig) (*dbmanager, error) {
 	if err := db.Ping(); err != nil {
 		return nil, err
 	}
-	defer db.Close()
 	return &dbmanager{db: db}, nil
-
 }
+
+func (d *dbmanager) Close() {
+	d.db.Close()
+}
+
