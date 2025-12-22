@@ -2,7 +2,7 @@ package middlewares
 
 import (
 	"context"
-	"e-commerce/internal/service/authService"
+	authservice "e-commerce/internal/service/authService"
 	"net/http"
 	"strings"
 )

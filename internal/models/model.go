@@ -52,19 +52,44 @@ type Cart struct {
 	Product      *Product `json:"product,omitempty"`
 }
 
+// Location represents a geographical address
+type Location struct {
+	ID      int    `json:"id"`
+	Town    string `json:"town"`
+	Country string `json:"country"`
+	Region  string `json:"region"`
+	Kebele  string `json:"kebele,omitempty"`
+	Woreda  string `json:"woreda,omitempty"`
+}
+
+// Customer links a user account to a location
+type Customer struct {
+	ID         int       `json:"id"`
+	AccountID  int       `json:"accountId"`
+	LocationID int       `json:"locationId,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+
+	Location *Location `json:"location,omitempty"` // Joined field
+	User     *User     `json:"user,omitempty"`     // Joined field
+}
+
 type Order struct {
 	ID                int       `json:"id"`
 	UUID              string    `json:"uuid"`
 	UserID            int       `json:"user_id"`
+	LocationID        int       `json:"location_id,omitempty"` // New: Foreign key to locations
 	TotalAmount       float64   `json:"total_amount"`
 	Status            string    `json:"status"`
-	ShippingAddress   string    `json:"shipping_address"`
 	PaymentMethod     string    `json:"payment_method"`
 	PaymentStatus     string    `json:"payment_status"`
 	ChapTransactionID string    `json:"chap_transaction_id,omitempty"`
-	ChapPaymentURL    string    `json:"chap_payment_url,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
+
+	Location *Location `json:"location,omitempty"` // Joined field
+	Items    []OrderItem `json:"items,omitempty"` // Joined field
+	Customer *Customer `json:"customer,omitempty"` // Joined field
 }
 
 type OrderItem struct {
@@ -79,36 +104,15 @@ type OrderItem struct {
 	ProductName string `json:"product_name,omitempty"`
 }
 
-type PaymentTransaction struct {
-	ID             int       `json:"id"`
-	UUID           string    `json:"uuid"`
-	OrderID        int       `json:"order_id"`
-	TransactionID  string    `json:"transaction_id"`
-	Amount         float64   `json:"amount"`
-	Currency       string    `json:"currency"`
-	Status         string    `json:"status"`
-	PaymentGateway string    `json:"payment_gateway"`
-	Metadata       string    `json:"metadata,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-}
-
-type ChapPaymentRequest struct {
-	Amount        float64                `json:"amount"`
-	Currency      string                 `json:"currency"`
-	OrderID       string                 `json:"order_id"`
-	CustomerEmail string                 `json:"customer_email"`
-	CustomerName  string                 `json:"customer_name"`
-	ReturnURL     string                 `json:"return_url"`
-	WebhookURL    string                 `json:"webhook_url"`
-	Metadata      map[string]interface{} `json:"metadata,omitempty"`
-}
-
-type ChapPaymentResponse struct {
-	Success       bool   `json:"success"`
-	PaymentURL    string `json:"payment_url"`
-	TransactionID string `json:"transaction_id"`
-	Error         string `json:"error,omitempty"`
+// Notification for user events
+type Notification struct {
+	ID        int       `json:"id"`
+	UserID    int       `json:"userId"`
+	Type      string    `json:"type"`
+	Message   string    `json:"message"`
+	Metadata  string    `json:"metadata,omitempty"` // JSON string
+	IsRead    bool      `json:"is_read"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type AuthRequest struct {
@@ -125,35 +129,50 @@ func GenerateUUID() string {
 	return uuid.New().String()
 }
 
-type CreatePaymentRequest struct {
-	Amount        int64                  `json:"amount"`
-	Currency      string                 `json:"currency"`
-	OrderID       string                 `json:"order_id"`
-	CustomerEmail string                 `json:"customer_email"`
-	CustomerName  string                 `json:"customer_name"`
-	ReturnURL     string                 `json:"return_url"`
-	WebhookURL    string                 `json:"webhook_url"`
-	Description   string                 `json:"description,omitempty"`
-	Metadata      map[string]interface{} `json:"metadata,omitempty"`
-}
-type PaymentResponseData struct {
-	ID         string `json:"id"`
-	PaymentURL string `json:"payment_url"`
-	Status     string `json:"status"`
-	Amount     int64  `json:"amount"`
-	Currency   string `json:"currency"`
-	CreatedAt  string `json:"created_at"`
+// ChapaInitializeRequest is the request body for initializing a payment with Chapa
+type ChapaInitializeRequest struct {
+	Amount        string            `json:"amount"`
+	Currency      string            `json:"currency"`
+	Email         string            `json:"email"`
+	FirstName     string            `json:"first_name"`
+	LastName      string            `json:"last_name"`
+	PhoneNumber   string            `json:"phone_number"`
+	TxRef         string            `json:"tx_ref"`
+	CallbackURL   string            `json:"callback_url"`
+	ReturnURL     string            `json:"return_url"`
+	Customization ChapaCustomization `json:"customization"`
+	Meta          ChapaMeta         `json:"meta"`
 }
 
-type APIResponse struct {
-	Success bool                `json:"success"`
-	Data    PaymentResponseData `json:"data"`
-	Error   string              `json:"error,omitempty"`
+// ChapaCustomization holds customization data for Chapa payment
+type ChapaCustomization struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
 }
-type CallbackData struct {
-	OrderID       string  `json:"order_id"`
-	PaymentStatus string  `json:"payment_status"`
-	TotalAmount   float64 `json:"total_amount"`
-	AccountNumber string  `json:"account_number"`
-	SelectedBank  string  `json:"selected_bank"`
+
+// ChapaMeta holds meta data for Chapa payment
+type ChapaMeta struct {
+	OrderID   string `json:"orderId"`
+	TxRef     string `json:"tx_ref"`
+	AccountID string `json:"accountId"`
 }
+
+// ChapaInitializeResponse is the response from Chapa when initializing a payment
+type ChapaInitializeResponse struct {
+	Message string                    `json:"message"`
+	Status  string                    `json:"status"`
+	Data    ChapaInitializeResponseData `json:"data"`
+}
+
+// ChapaInitializeResponseData holds the checkout URL
+type ChapaInitializeResponseData struct {
+	CheckoutURL string `json:"checkout_url"`
+}
+
+// ChapaVerifyResponse is the response from Chapa when verifying a payment
+type ChapaVerifyResponse struct {
+	Message string      `json:"message"`
+	Status  string      `json:"status"`
+	Data    interface{} `json:"data"` // Can be dynamic based on success/failure
+}
+

@@ -38,17 +38,27 @@ type OrderRepository interface {
 	FindByID(ctx context.Context, id int) (*models.Order, error)
 	FindByUUID(ctx context.Context, uuid string) (*models.Order, error)
 	FindByUserID(ctx context.Context, userID int, page, limit int) ([]*models.Order, error)
-	UpdateStatus(ctx context.Context, orderID int, status, paymentStatus string) error
-	UpdatePaymentInfo(ctx context.Context, orderID int, chapTransactionID, chapPaymentURL string) error
+	FindAllOrders(ctx context.Context, page, limit int) ([]*models.Order, error) // New method
+	UpdateStatus(ctx context.Context, orderID int, paymentStatus string) error
+	Delete(ctx context.Context, orderID int) error // New method
+	FindOrderItemsByOrderID(ctx context.Context, orderID int) ([]models.OrderItem, error)
 
-	// Order Items
-	CreateOrderItem(ctx context.Context, item *models.OrderItem) error
-	GetOrderItems(ctx context.Context, orderID int) ([]*models.OrderItem, error)
+	// Order Items - These are now handled within the Order struct directly
 }
 
-type PaymentRepository interface {
-	CreateTransaction(ctx context.Context, transaction *models.PaymentTransaction) error
-	FindTransactionByID(ctx context.Context, id int) (*models.PaymentTransaction, error)
-	FindTransactionByTransactionID(ctx context.Context, transactionID string) (*models.PaymentTransaction, error)
-	UpdateTransactionStatus(ctx context.Context, transactionID, status string, metadata string) error
+type LocationRepository interface {
+	Create(ctx context.Context, location *models.Location) (int, error)
+	FindByDetails(ctx context.Context, town, country, region, kebele, woreda string) (*models.Location, error)
+}
+
+type CustomerRepository interface {
+	Create(ctx context.Context, customer *models.Customer) error
+	FindByAccountID(ctx context.Context, accountID int) (*models.Customer, error)
+	Update(ctx context.Context, customer *models.Customer) error
+}
+
+type NotificationRepository interface {
+	Create(ctx context.Context, notification *models.Notification) error
+	FindByUserID(ctx context.Context, userID int, page, limit int) ([]*models.Notification, error)
+	MarkAsRead(ctx context.Context, notificationID int) error
 }

@@ -2,20 +2,19 @@ package main
 
 import (
 	"database/sql"
-	"e-commerce/internal/managers/config-manager"
-	"e-commerce/internal/managers/smsmanger"
+	configmanager "e-commerce/internal/managers/config-manager"
 	"e-commerce/internal/repository"
-	"e-commerce/internal/service/authService"
-	"e-commerce/internal/service/callbackservice"
+	authservice "e-commerce/internal/service/authService"
 	"e-commerce/internal/service/cartservice"
 	"e-commerce/internal/service/chapservice"
 	"e-commerce/internal/service/checkoutservice"
+	"e-commerce/internal/service/notificationservice"
 	"e-commerce/internal/service/orderservice"
 	"e-commerce/internal/service/productservice"
 	"e-commerce/internal/service/userService"
 	"e-commerce/middlewares"
 	"e-commerce/pkg/db"
-	"e-commerce/server/handlers"
+	handlers "e-commerce/server/handlers"
 	"fmt"
 	"net/http"
 
@@ -53,21 +52,22 @@ func main() {
 	productRepo := repository.NewProductRepository(dbRepo)
 	cartRepo := repository.NewCartRepository(dbRepo)
 	orderRepo := repository.NewOrderRepository(dbRepo)
-	paymentRepo := repository.NewPaymentRepository(dbRepo)
+	locationRepo := repository.NewLocationRepository(dbRepo)
+	customerRepo := repository.NewCustomerRepository(dbRepo)
+	notificationRepo := repository.NewNotificationRepository(dbRepo)
 
 	// Initialize services
 	authService := authservice.NewAuthService(userRepo, "your-secret-key")
 	productService := productservice.NewProductService(productRepo)
 	cartService := cartservice.NewCartService(cartRepo, productRepo)
-	chapService := chapservice.NewChapService(config.Chap.APIKey, config.Chap.BaseURL, config.Chap.WebhookSecret)
-	checkoutService := checkoutservice.NewCheckoutService(cartRepo, orderRepo, productRepo, paymentRepo, chapService, "http://localhost:8080", "http://localhost:8080/webhook", "http://localhost:3000")
-	smsService := smsmanger.NewSmsService()
-	callbackService := callbackservice.NewCallbackService(orderRepo, paymentRepo, chapService, smsService)
-	orderService := orderservice.NewOrderService(orderRepo, productRepo)
+	chapService := chapservice.NewChapService(config.Chap.APIKey)
+	checkoutService := checkoutservice.NewCheckoutService(cartRepo, orderRepo, productRepo, chapService, locationRepo, customerRepo)
+	notificationService := notificationservice.NewNotificationService(notificationRepo)
+	orderService := orderservice.NewOrderService(orderRepo, productRepo, notificationService)
 	userService := userService.NewUserService(userRepo)
 
 	// Initialize handlers
-	handler := hnadlers.NewHandler(authService, productService, cartService, checkoutService, callbackService, orderService, userService)
+	handler := handlers.NewHandler(authService, productService, cartService, checkoutService, orderService, userService, config.Server.BaseURL)
 
 	// Initialize router
 	r := chi.NewRouter()
@@ -87,11 +87,8 @@ func main() {
 	// Public routes
 	r.Post("/register", handler.HandleRegisterUser)
 	r.Post("/login", handler.Login)
-	r.Get("/products", handler.GetALLProducts) // Get all products
-	r.Get("/products/{productUUID}", handler.GetProductByUUID)
-
-	// Public callback/webhook routes
-	r.Post("/api/v1/payment-callback", handler.HandlePaymentCallback)
+	r.Get("/products", handler.GetAllProducts) // Get all products
+	r.Get("/products/{productUUID}", handler.GetProduct)
 
 	// Authenticated routes
 	r.Group(func(r chi.Router) {
@@ -106,7 +103,7 @@ func main() {
 		r.Post("/products", handler.CreateProduct) // Admin only
 		r.Put("/products/{productUUID}", handler.UpdateProduct)
 		r.Delete("/products/{productUUID}", handler.DeleteProduct)
-		r.Patch("/products/{productUUID}/stock", handler.UpdateProductStock)
+		r.Patch("/products/{productUUID}/stock", handler.UpdateStock)
 
 		// Cart routes
 		r.Post("/cart", handler.AddToCart)
@@ -115,16 +112,15 @@ func main() {
 		r.Delete("/cart/{productUUID}", handler.RemoveFromCart)
 		r.Delete("/cart", handler.ClearCart)
 
-		// Checkout routes
-		r.Post("/checkout", handler.Checkout)
-		r.Post("/checkout/{orderUUID}/pay", handler.ProcessPayment)
-		r.Get("/checkout/{transactionID}/status", handler.GetPaymentStatus)
+		// Payment routes
+		r.Post("/pay", handler.HandleCreatePayment)
+		r.Get("/verify/{tx_ref}", handler.VerifyPayment)
+		r.Post("/webhook/payment", handler.HandlePaymentCallback)
 
 		// Order routes
 		r.Get("/orders", handler.GetUserOrders)
 		r.Get("/orders/{orderUUID}", handler.GetOrder)
-		r.Get("/orders/{orderUUID}/items", handler.GetOrderItems)
-		r.Patch("/orders/{orderUUID}/status", handler.UpdateOrderStatus) // Admin only
+		r.Patch("/orders/{orderUUID}/status", handler.UpdateOrderStatus)
 	})
 
 	// Start server

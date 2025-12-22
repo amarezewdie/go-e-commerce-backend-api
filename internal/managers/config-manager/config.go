@@ -1,41 +1,74 @@
 package configmanager
 
-import "github.com/spf13/viper"
+import (
+	"fmt"
+	"os"
 
+	"github.com/joho/godotenv"
+)
+
+// GlobalConfig holds all app configs
 type GlobalConfig struct {
-	Database DatabaseConfig `mapstructure:"database"`
-	Chap     ChapConfig     `mapstructure:"chap"`
+	Database DatabaseConfig
+	Chap     ChapConfig
+	Server   ServerConfig
 }
 
+// DatabaseConfig holds database-specific configs
 type DatabaseConfig struct {
-	User     string `mapstructure:"USER"`
-	Password string `mapstructure:"PASSWORD"`
-	Host     string `mapstructure:"HOST"`
-	Port     string `mapstructure:"PORT"`
-	Name     string `mapstructure:"NAME"`
+	User     string
+	Password string
+	Host     string
+	Port     string
+	Name     string
 }
 
+// ChapConfig holds Chap API configs
 type ChapConfig struct {
-	APIKey        string `mapstructure:"API_KEY"`
-	BaseURL       string `mapstructure:"BASE_URL"`
-	WebhookSecret string `mapstructure:"WEBHOOK_SECRET"`
+	APIKey        string
+	BaseURL       string
+	WebhookSecret string
 }
 
-var EnvFilePath = ".env"
+// ServerConfig holds server-specific configs
+type ServerConfig struct {
+	BaseURL string
+}
 
+// LoadConfig loads the .env file and environment variables into GlobalConfig
 func LoadConfig() (*GlobalConfig, error) {
-	viper.SetConfigFile(EnvFilePath)
-	viper.SetConfigType("env")
-	viper.AutomaticEnv()
-
-	if err := viper.ReadInConfig(); err != nil {
-		return nil, err
+	// Load .env file
+	if err := godotenv.Load(".env"); err != nil {
+		return nil, fmt.Errorf("error loading .env file: %w", err)
 	}
 
-	var config GlobalConfig
-	if err := viper.Unmarshal(&config); err != nil {
-		return nil, err
+	cfg := &GlobalConfig{
+		Database: DatabaseConfig{
+			User:     os.Getenv("USER"),
+			Password: os.Getenv("PASSWORD"),
+			Host:     os.Getenv("HOST"),
+			Port:     os.Getenv("PORT"),
+			Name:     os.Getenv("NAME"),
+		},
+		Chap: ChapConfig{
+			APIKey:        os.Getenv("API_KEY"),
+			BaseURL:       os.Getenv("BASE_URL"),
+			WebhookSecret: os.Getenv("WEBHOOK_SECRET"),
+		},
+		Server: ServerConfig{
+			BaseURL: os.Getenv("SERVER_BASE_URL"),
+		},
 	}
 
-	return &config, nil
+	// Debug print to verify values loaded
+	fmt.Printf("Loaded DB config: User=%q, Password=%q, Host=%q, Port=%q, Name=%q\n",
+		cfg.Database.User,
+		cfg.Database.Password,
+		cfg.Database.Host,
+		cfg.Database.Port,
+		cfg.Database.Name,
+	)
+	fmt.Printf("Loaded Server config: BaseURL=%q\n", cfg.Server.BaseURL)
+
+	return cfg, nil
 }
